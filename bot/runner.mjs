@@ -17,7 +17,7 @@ import {
   MIN_WINDOW_FILLS, TAGGED_TARGET, MAX_ROUND_TRIP_BPS,
 } from './config.mjs';
 import { fetchQuote } from './market.mjs';
-import { sizeFraction, edgeClearsCosts, sessionPhase } from './strategy.mjs';
+import { sizeFraction, edgeClearsCosts, sessionPhase, sliceWeights } from './strategy.mjs';
 import { roundPrice, roundQty } from './ticks.mjs';
 import { getAccount, getPositions, getInstrument, placeOrder, getWindow, listFills, VenueError } from './api.mjs';
 import { probeFees } from './probe.mjs';
@@ -128,8 +128,12 @@ async function main() {
       state.phase = 'probed';
       state.symbol = symbol;
       state.fee = probe;
-      if (!probe.ok || !probe.tradeable) {
-        log('FLAT: the measured round trip does not clear the edge', probe);
+      // Two gates, both stated rather than implied: the probe's own threshold, and the
+      // strategy's requirement that the edge clear the measured cost by a factor of two.
+      const edge = probe.ok ? edgeClearsCosts(probe.roundTripBps, 2.0) : null;
+      if (edge) state.edge = edge;
+      if (!probe.ok || !probe.tradeable || !edge.passes) {
+        log('FLAT: the measured round trip does not clear the edge', { probe, edge });
         state.phase = 'flat';
       }
       saveState(state);
@@ -166,9 +170,12 @@ async function main() {
   } else if (state.phase === 'probed' && plan.phase === 'entry') {
     const size = sizeFraction(MAX_POSITION_FRAC);
     const target = equity * size.used;
-    const sliceNotional = target / SLICES;
+    // Front-loaded slices: the entry window is 20 minutes, and a later order refused on a
+    // volume cap must not leave the position a fraction of its target.
+    const weights = sliceWeights(SLICES);
     const want = plan.slice + 1;
     while (state.slicesDone < want && state.slicesDone < SLICES) {
+      const sliceNotional = target * weights[state.slicesDone];
       const ok = await buySlice(state, symbol, sliceNotional, q.last, inst);
       if (!ok) break;
       state.slicesDone += 1;

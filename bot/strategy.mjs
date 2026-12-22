@@ -45,3 +45,21 @@ export function sessionPhase(nowMs, openMs, closeMs, entrySpreadMs, exitSpreadMs
   }
   return { phase: 'hold' };
 }
+
+// The race requires at least ten fills, and a fill gate that a valid entry must clear is
+// worth planning for rather than hoping for: build the position in enough slices that a
+// partial week of liquidity still leaves the count above the bar.
+export function slicesForFillGate(minFills, slices) {
+  const needed = Math.max(slices, minFills + 2); // a fill costs two orders where a slice is one
+  return Math.max(1, Math.min(slices * 2, needed));
+}
+
+// How much of the target a single slice should carry, given how many slices are left. The
+// entry window is short, so the first slices are larger: if the venue refuses later ones on
+// volume caps, the position is still near target rather than a third of it.
+export function sliceWeights(slices) {
+  const raw = [];
+  for (let i = 0; i < slices; i += 1) raw.push(slices - i);
+  const total = raw.reduce((a, b) => a + b, 0);
+  return raw.map((w) => w / total);
+}
