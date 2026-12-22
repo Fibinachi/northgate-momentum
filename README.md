@@ -41,9 +41,11 @@ It does not day-trade. The race window contains exactly one full regular session
    round trip by 2x, which means a round trip under about 6.8 bps. Measured higher than
    that, the bot stays flat and scores 0 rather than paying to lose. Flat outranks every
    negative score at gamma = 10.
-3. **Builds the long in 6 slices** over the first 20 minutes. The slices are not a
-   strategy, they are how the entry clears the 10-fill gate without pretending to have
-   traded 10 times: the same notional, cut into pieces.
+3. **Builds the long in 6 front-loaded slices** over the first 20 minutes. The slices are
+   not a strategy, they are how the entry clears the 10-fill gate without pretending to
+   have traded 10 times: the same notional, cut into pieces. They run large to small
+   because a late order can be refused on a volume cap and a half-built position is worse
+   than a fully built one.
 4. **Sizes at 0.75x Kelly**, which on 13/21 wins and a 1.126 payoff is 21% of equity.
 5. **Exits over the last 30 minutes**, or at once on a 55 bps stop.
 
