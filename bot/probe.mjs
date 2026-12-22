@@ -19,7 +19,10 @@ export async function probeFees(apiKey, symbol, nowMs) {
   const qty = roundQty(PROBE_SHARES, inst.qty_increment, inst.min_qty);
   if (!buyPx || !qty) throw new Error(`probe ${symbol}: unusable increment`);
 
-  const portal = `mf1.probe.${nowMs % 100000}`;
+  // The probe's two orders are real orders and the race counts every accepted order in its
+  // tag ratio, so they carry the race's own tag shape rather than a private one. `p` keeps
+  // them clear of the runner's numeric counter, which never runs backwards either.
+  const portal = `mf1.${process.env.RACE_COMMIT8 || '00000000'}.p${nowMs % 100000}`;
   await placeOrder(apiKey, {
     client_order_id: portal, symbol, asset_class: 'stock', side: 'buy',
     type: 'limit', time_in_force: 'day', qty, limit_price: buyPx,
