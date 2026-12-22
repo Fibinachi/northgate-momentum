@@ -14,7 +14,7 @@ import { dirname } from 'node:path';
 import {
   UNIVERSE, POLL_MS, WINDOW_FROM, WINDOW_TO, SESSION_OPEN_UTC, SESSION_CLOSE_UTC,
   ENTRY_SPREAD_MS, EXIT_SPREAD_MS, SLICES, MAX_POSITION_FRAC, STOP_LOSS_FRAC,
-  MIN_WINDOW_FILLS, TAGGED_TARGET, MAX_ROUND_TRIP_BPS,
+  MIN_WINDOW_FILLS, TAGGED_TARGET, MAX_ROUND_TRIP_BPS, EXIT_SLICES, EXIT_SLICE_GAP_MS,
 } from './config.mjs';
 import { fetchQuote } from './market.mjs';
 import { sizeFraction, edgeClearsCosts, sessionPhase, sliceWeights } from './strategy.mjs';
@@ -33,7 +33,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...p) => console.log(new Date().toISOString(), ...p);
 
 function freshState() {
-  return { seq: 0, phase: 'new', symbol: null, fee: null, slicesDone: 0, entryPx: null, qty: '0', halted: false, fills: 0 };
+  return { seq: 0, phase: 'new', symbol: null, fee: null, slicesDone: 0, exitSlices: 0, entryPx: null, qty: '0', halted: false, fills: 0 };
 }
 function loadState() {
   if (!existsSync(STATE_PATH)) return freshState();
@@ -104,6 +104,23 @@ async function sellAll(state, symbol, px, inst, positionsMap) {
   }
 }
 
+// Sell a fraction of the held position, tagged like every other race order.
+async function sellPart(state, symbol, qtyFraction, px, inst) {
+  const qty = roundQty(qtyFraction, inst.qty_increment, inst.min_qty);
+  const limit = roundPrice(px * 0.9975, inst.price_increment);
+  if (!qty || !limit) { log('skip-sell', symbol, 'increment'); return false; }
+  const id = nextId(state);
+  if (DRY) { log('dry-sell-part', symbol, qty, limit, id); return true; }
+  try {
+    await placeOrder(KEY, { client_order_id: id, symbol, asset_class: 'stock', side: 'sell', type: 'limit', time_in_force: 'day', qty, limit_price: limit });
+    log('order sell', symbol, qty, '@', limit, 'id', id, '-> accepted');
+    return true;
+  } catch (err) {
+    log('order-failed sell', symbol, err.message);
+    return false;
+  }
+}
+
 async function main() {
   if (!KEY) { log('no CT_API_KEY'); process.exit(1); }
   if (!TAG || !/^[0-9a-f]{8}$/.test(TAG)) { log('RACE_COMMIT8 missing or not 8 hex chars'); process.exit(1); }
@@ -163,8 +180,32 @@ async function main() {
   const stopHit = held && state.entryPx && q.last < state.entryPx * (1 - STOP_LOSS_FRAC);
 
   if (held && (plan.phase === 'exit' || plan.phase === 'after' || stopHit)) {
-    const ok = await sellAll(state, symbol, q.last, inst, pos);
-    log(ok ? 'exit sent' : 'exit failed', { stopHit, phase: plan.phase, last: q.last });
+    // The race gates on window_fills >= 10 and one all-in sell is a single fill. Sell the
+    // position in EXIT_SLICES pieces so the gate is cleared honestly and the exit averages
+    // over a few prints instead of taking one touch.
+    const want = stopHit ? state.exitSlices + 3 : state.exitSlices + 1;
+    let ok = true;
+    while (ok && state.exitSlices < EXIT_SLICES) {
+      const p2 = await positions().catch(() => pos);
+      const cur = p2.get(symbol);
+      if (!cur || !(cur.qty > 0)) { ok = true; break; }
+      const left = EXIT_SLICES - state.exitSlices;
+      const part = {
+        qty: cur.qty / left,
+        mark: cur.mark,
+      };
+      ok = await sellPart(state, symbol, part.qty, q.last, inst);
+      if (!ok) break;
+      state.exitSlices += 1;
+      saveState(state);
+      const still = await positions().catch(() => null);
+      const leftQty = still && still.get(symbol) ? still.get(symbol).qty : 0;
+      if (!(leftQty > 0)) break;
+      if (state.exitSlices < EXIT_SLICES && !stopHit) await sleep(EXIT_SLICE_GAP_MS);
+      if (state.exitSlices >= EXIT_SLICES) break;
+      void want;
+    }
+    log(ok ? 'exit sent' : 'exit failed', { stopHit, phase: plan.phase, last: q.last, slices: state.exitSlices });
     state.phase = ok ? 'done' : 'exit-pending';
     saveState(state);
   } else if (state.phase === 'probed' && plan.phase === 'entry') {

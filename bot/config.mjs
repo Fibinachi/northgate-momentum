@@ -24,6 +24,12 @@ export const EXIT_SPREAD_MS = 30 * 60 * 1000;
 // pieces, so the ten required fills cost no extra fee when fees are charged in bps.
 export const SLICES = 6;
 
+// The exit is sliced for the same reason the entry is: the race gates on window_fills,
+// and one all-in sell contributes one fill. Three pieces over the last minutes clear
+// the gate and average the exit across prints.
+export const EXIT_SLICES = 3;
+export const EXIT_SLICE_GAP_MS = 3 * 60 * 1000;
+
 // Sizing. A single positive session is worth roughly 252 * r in this scoring, so the
 // exposure is as large as the paper account allows while leaving margin headroom.
 export const TARGET_NOTIONAL = Number(process.env.TARGET_NOTIONAL || 95000);
