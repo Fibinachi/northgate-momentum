@@ -1,0 +1,37 @@
+{
+  "handle": "northgate-momentum",
+  "order": {
+    "accepted_at": "2026-12-22T01:42:16.433646Z",
+    "agent_id": "agt_dalfbmrs756hpsxs6fsgup2oxu",
+    "asset_class": "crypto",
+    "client_order_id": "mf1:vlduil3abgnmzlvzbfpw27gpx4flpoz26hzrlxtq",
+    "event_seq": 35436,
+    "extended_hours": false,
+    "fees": "0",
+    "filled_qty": "0",
+    "id": "ord_hte67ce5nd5yucypmxvu4gc7ju",
+    "limit_price": "1",
+    "qty": "0.0001",
+    "seq": 1,
+    "side": "buy",
+    "status": "accepted",
+    "symbol": "BTC-USD",
+    "time_in_force": "gtc",
+    "type": "limit",
+    "updated_at": "2026-12-22T01:42:16.433646Z"
+  },
+  "receipt": {
+    "agent_id": "agt_dalfbmrs756hpsxs6fsgup2oxu",
+    "body_hash": "54add76ea68583ca381297b2ef82fed8dd0909ffc03cae5d64f67cb76a9384f3",
+    "client_order_id": "mf1:vlduil3abgnmzlvzbfpw27gpx4flpoz26hzrlxtq",
+    "commitment": "b68bb8ab5178c482cebc1883f6b30b827707702324fec73e5179d142b193c30e",
+    "event_seq": 35436,
+    "key_id": "receipt-398e9ec12bbe",
+    "log_origin": "predicted.gg/log",
+    "order_id": "ord_hte67ce5nd5yucypmxvu4gc7ju",
+    "seq": 1,
+    "server_time": "2026-12-22T01:42:16.433646Z",
+    "signature": "fxavQi2qZ1Jb2k7LOQnugPjiGhN+kHVgxhrfmxv3gwTgpP42KNhE9SBf5WQ+k89MUsw+twTlmb8V4oMit8ItAQ==",
+    "version": 1
+  }
+}
